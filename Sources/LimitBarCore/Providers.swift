@@ -117,6 +117,58 @@ public struct CodexProvider: UsageProvider {
     }
 }
 
+public struct GeminiProvider: UsageProvider {
+    public let id = ProviderID.gemini
+    public init() {}
+    public func fetch(allowInteraction: Bool) async throws -> UsageSnapshot {
+        guard let path = ExecutableLocator.find("agy") else {
+            throw ProviderFailure(.unavailable, "Install the Antigravity CLI (agy) and sign in, then refresh.")
+        }
+        // `agy usage` reads account quota without starting a conversation or using any quota.
+        let data = try await Task.detached(priority: .utility) {
+            try BoundedProcess.run(path, ["usage", "--json"], timeout: 30)
+        }.value
+        return try UsageParser.gemini(data: data)
+    }
+}
+
+/// Runs a CLI with no input, a time limit and an output cap, so a signed-out or stuck tool can't hang the app.
+enum BoundedProcess {
+    static func run(_ executable: String, _ arguments: [String], timeout: TimeInterval, maxBytes: Int = 1_000_000) throws -> Data {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (environment["PATH"] ?? "")
+        process.environment = environment
+        let output = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch {
+            throw ProviderFailure(.unavailable, "Couldn’t start \(URL(fileURLWithPath: executable).lastPathComponent).")
+        }
+        let killer = DispatchWorkItem { process.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
+        var data = Data()
+        while case let chunk = output.fileHandleForReading.availableData, !chunk.isEmpty {
+            data.append(chunk)
+            if data.count > maxBytes { process.terminate(); break }
+        }
+        process.waitUntilExit()
+        killer.cancel()
+        guard data.count <= maxBytes else { throw ProviderFailure(.malformed, "The CLI returned an oversized response.") }
+        if process.terminationReason == .uncaughtSignal {
+            throw ProviderFailure(.network, "Usage check timed out. Check your connection and refresh.")
+        }
+        guard process.terminationStatus == 0 else {
+            throw ProviderFailure(.unavailable, "Antigravity couldn’t read your quota. Run agy in Terminal to sign in, then refresh.")
+        }
+        return data
+    }
+}
+
 public enum ExecutableLocator {
     public static func find(_ name: String) -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path

@@ -96,4 +96,37 @@ public enum UsageParser {
         return UsageSnapshot(provider: .codex, plan: name.map { "ChatGPT · " + $0 } ?? "ChatGPT subscription",
                              windows: windows, updatedAt: now, source: "Codex app server", note: note)
     }
+
+    /// Parses `agy usage --json` (Antigravity CLI). Each group shares a 5-hour and a weekly limit.
+    public static func gemini(data: Data, now: Date = Date()) throws -> UsageSnapshot {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw ProviderFailure(.malformed, "Antigravity returned an unreadable usage response.")
+        }
+        guard object["status"] as? String == "SUCCESS" else {
+            throw ProviderFailure(.unavailable, "Antigravity couldn’t read your quota. Run agy in Terminal to sign in, then refresh.")
+        }
+        let command = object["command"] as? [String: Any]
+        let groups = (command?["data"] as? [String: Any])?["groups"] as? [Any] ?? []
+        var windows: [UsageWindow] = []
+        for case let group as [String: Any] in groups {
+            let groupName = (group["name"] as? String ?? "Models")
+                .replacingOccurrences(of: " models", with: "", options: [.caseInsensitive, .anchored, .backwards])
+                .replacingOccurrences(of: " and ", with: " & ")
+            // Show the 5-hour limit before the weekly one, as Claude and Codex do.
+            let buckets = (group["buckets"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+                .sorted { ($0["window"] as? String == "5h" ? 0 : 1) < ($1["window"] as? String == "5h" ? 0 : 1) }
+            for bucket in buckets {
+                guard let id = bucket["id"] as? String, let fraction = number(bucket["remaining_fraction"]),
+                      (0...1).contains(fraction) else { continue }
+                let window = bucket["window"] as? String
+                let span = window == "5h" ? "5-hour" : (window == "weekly" ? "Weekly" : (bucket["name"] as? String ?? id))
+                // An unused bucket reports a 1970 reset time; that means "no reset pending", not "reset due".
+                let reset = date(bucket["reset_time"]).flatMap { $0.timeIntervalSince1970 > 0 ? $0 : nil }
+                windows.append(UsageWindow(id: "gemini." + id, title: groupName + " · " + span,
+                                           usedPercent: (1 - fraction) * 100, resetsAt: reset))
+            }
+        }
+        guard !windows.isEmpty else { throw ProviderFailure(.unavailable, "Antigravity returned no quota. Run agy usage in Terminal to check your account.") }
+        return UsageSnapshot(provider: .gemini, plan: "Antigravity", windows: windows, updatedAt: now, source: "Antigravity CLI")
+    }
 }
