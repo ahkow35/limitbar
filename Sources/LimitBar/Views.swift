@@ -7,7 +7,11 @@ private let quietInk = Color.white.opacity(0.42)
 
 extension ProviderID {
     var tint: Color {
-        self == .claude ? Color(red: 0.96, green: 0.65, blue: 0.47) : Color(red: 0.68, green: 0.80, blue: 1)
+        switch self {
+        case .claude: Color(red: 0.96, green: 0.65, blue: 0.47)
+        case .codex: Color(red: 0.68, green: 0.80, blue: 1)
+        case .gemini: Color(red: 0.62, green: 0.86, blue: 0.78)
+        }
     }
 }
 
@@ -59,6 +63,9 @@ struct BrandMark: View {
                         context.stroke(path, with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
                     }
                 }
+            } else if provider == .gemini {
+                Image(systemName: "sparkle").font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(.white.opacity(0.9))
             } else {
                 Image(nsImage: BrandAssets.openAI).resizable().renderingMode(.template)
                     .scaledToFit().foregroundStyle(.white.opacity(0.93)).padding(1)
@@ -76,7 +83,7 @@ struct LimitBarView: View {
             hairline
             if store.settingsOpen {
                 settings.padding(16)
-            } else if store.states.reduce(0, { $0 + ($1.snapshot?.windows.count ?? 0) }) > 8 {
+            } else if store.states.reduce(0, { $0 + ($1.snapshot?.windows.count ?? 0) }) > 12 {
                 ScrollView { providerSections }
                     .scrollIndicators(.hidden)
                     .frame(height: max(180, (NSScreen.main?.visibleFrame.height ?? 800) - 160))
@@ -188,7 +195,7 @@ private struct ProviderSection: View {
     let reconnect: () -> Void
     @State private var hovering = false
     private var sectionTooltip: String {
-        var lines = ["Open \(state.id.name) usage dashboard"]
+        var lines = state.id.dashboard == nil ? ["\(state.id.name) quota from the Antigravity CLI"] : ["Open \(state.id.name) usage dashboard"]
         if let snapshot = state.snapshot {
             if let note = snapshot.note { lines.append(note) }
             lines.append("Updated " + absoluteDate(snapshot.updatedAt))
@@ -197,7 +204,7 @@ private struct ProviderSection: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Button { NSWorkspace.shared.open(state.id.dashboard) } label: {
+            Button { if let url = state.id.dashboard { NSWorkspace.shared.open(url) } } label: {
                 HStack(spacing: 8) {
                     BrandMark(provider: state.id)
                     Text(state.id.name).font(.system(size: 13, weight: .semibold))
@@ -210,7 +217,9 @@ private struct ProviderSection: View {
                     if let plan = state.snapshot?.plan {
                         HStack(spacing: 4) {
                             Text(plan.replacingOccurrences(of: "ChatGPT · ", with: ""))
-                            Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .medium))
+                            if state.id.dashboard != nil {
+                                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .medium))
+                            }
                         }.font(.system(size: 10)).foregroundStyle(hovering ? Color.white : secondaryInk)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))

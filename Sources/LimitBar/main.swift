@@ -83,8 +83,9 @@ import LimitBarCore
         statusItem.button?.image = image
         statusItem.button?.title = ""
         DispatchQueue.main.async { self.resizePanel(self.hostingView.fittingSize) }
-        statusItem.button?.toolTip = "LimitBar — Claude \(store.menuText(for: .claude)), Codex \(store.menuText(for: .codex))\nEach percentage is the most used quota window\(store.showRemaining ? " (shown as remaining)" : "")."
-        statusItem.button?.setAccessibilityLabel("LimitBar. Claude \(store.menuText(for: .claude)), Codex \(store.menuText(for: .codex)).")
+        let summary = ProviderID.allCases.map { "\($0.name) \(store.menuText(for: $0))" }.joined(separator: ", ")
+        statusItem.button?.toolTip = "LimitBar — \(summary)\nEach percentage is the most used quota window\(store.showRemaining ? " (shown as remaining)" : "")."
+        statusItem.button?.setAccessibilityLabel("LimitBar. \(summary).")
     }
     @objc func togglePanel() {
         if NSApp.currentEvent?.type == .rightMouseUp {

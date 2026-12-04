@@ -23,7 +23,7 @@ struct ProviderState: Identifiable {
         didSet { UserDefaults.standard.set(showRemaining, forKey: "showRemaining") }
     }
     @Published var now = Date()
-    let providers: [any UsageProvider] = [ClaudeProvider(), CodexProvider()]
+    let providers: [any UsageProvider] = [ClaudeProvider(), CodexProvider(), GeminiProvider()]
     private var timer: Timer?
     private var nextRefresh = Date.distantPast
     let preview: Bool
@@ -42,7 +42,11 @@ struct ProviderState: Identifiable {
                 ProviderState(id: .codex, snapshot: UsageSnapshot(provider: .codex, plan: "ChatGPT · Plus", windows: [
                     UsageWindow(id: "session", title: "5-hour session", usedPercent: 12, resetsAt: now.addingTimeInterval(12360)),
                     UsageWindow(id: "weekly", title: "Weekly", usedPercent: 31, resetsAt: now.addingTimeInterval(363600))
-                ], source: "Sample data", note: "3 saved resets available"))
+                ], source: "Sample data", note: "3 saved resets available")),
+                ProviderState(id: .gemini, snapshot: UsageSnapshot(provider: .gemini, plan: "Antigravity", windows: [
+                    UsageWindow(id: "gemini.gemini-5h", title: "Gemini · 5-hour", usedPercent: 8, resetsAt: now.addingTimeInterval(11640)),
+                    UsageWindow(id: "gemini.gemini-weekly", title: "Gemini · Weekly", usedPercent: 23, resetsAt: now.addingTimeInterval(425000))
+                ], source: "Sample data"))
             ]
         }
     }

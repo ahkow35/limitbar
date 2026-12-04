@@ -4,6 +4,23 @@ import Foundation
 
 struct UsageParserTests {
     private let now = Date(timeIntervalSince1970: 1_790_000_000)
+    @Test func testGeminiGroupsAndUnusedBucketReset() throws {
+        let data = Data(#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.75,"reset_time":"2026-12-09T02:48:07Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":0.92,"reset_time":"2026-12-04T07:35:37Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"},{"id":"bad","window":"5h","remaining_fraction":true},{"id":"bad2","window":"5h","remaining_fraction":1.5}]}]}}}"#.utf8)
+        let result = try UsageParser.gemini(data: data, now: now)
+        #expect(result.provider == .gemini)
+        #expect(result.windows.map(\.title) == ["Gemini · 5-hour", "Gemini · Weekly", "Claude & GPT · 5-hour"])
+        #expect(result.windows[1].usedPercent == 25)
+        #expect(result.windows[1].resetsAt != nil)
+        let unused = result.windows[2]
+        #expect(unused.usedPercent == 0)
+        #expect(unused.resetsAt == nil)
+        #expect(!unused.needsRefresh(at: now))
+    }
+    @Test func testGeminiFailureStatusAndEmptyGroupsThrow() {
+        for body in [#"{"status":"ERROR"}"#, #"{"status":"SUCCESS","command":{"data":{"groups":[]}}}"#, "not json"] {
+            #expect(throws: (any Error).self) { try UsageParser.gemini(data: Data(body.utf8), now: now) }
+        }
+    }
     @Test func testScopedFableAllowanceUsesItsOwnPercent() throws {
         let data = Data(#"{"five_hour":{"utilization":4},"seven_day":{"utilization":33},"seven_day_breakdown":{"fable":{"utilization":99}},"limits":[{"kind":"weekly_scoped","group":"weekly","percent":67,"resets_at":"2026-10-29T02:00:00Z","scope":{"model":{"id":"opaque-model-id","display_name":"Fable"}}}]}"#.utf8)
         let result = try UsageParser.claude(data: data, plan: "Max")

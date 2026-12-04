@@ -1,11 +1,22 @@
 import Foundation
 
 public enum ProviderID: String, CaseIterable, Identifiable, Sendable {
-    case claude, codex
+    case claude, codex, gemini
     public var id: String { rawValue }
-    public var name: String { self == .claude ? "Claude" : "Codex" }
-    public var dashboard: URL {
-        URL(string: self == .claude ? "https://claude.ai/settings/usage" : "https://chatgpt.com/codex/settings/usage")!
+    public var name: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case .gemini: "Gemini"
+        }
+    }
+    /// Antigravity has no public usage page, so Gemini has no dashboard link.
+    public var dashboard: URL? {
+        switch self {
+        case .claude: URL(string: "https://claude.ai/settings/usage")
+        case .codex: URL(string: "https://chatgpt.com/codex/settings/usage")
+        case .gemini: nil
+        }
     }
 }
 
